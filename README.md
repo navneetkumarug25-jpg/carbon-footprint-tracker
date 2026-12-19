@@ -19,3 +19,11 @@ python -m pip install -r requirements.txt
 # Optional: set GEMINI_API_KEY in .env or enter it in the sidebar
 python -m streamlit run app.py
 ```
+
+For Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add:
+
+```toml
+GEMINI_API_KEY="replace_with_your_new_api_key"
+```
+
+Do not commit a real API key. The app uses the local `.env` file during local development and the Streamlit secret in deployment.

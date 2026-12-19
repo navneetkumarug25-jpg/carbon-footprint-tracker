@@ -17,9 +17,17 @@ GEMINI_MODEL = "gemini-2.5-flash"
 
 
 def _resolve_api_key(override_key: Optional[str] = None) -> str:
-    """Resolve Gemini API key from explicit override or environment variables."""
+    """Resolve Gemini API key from override, Streamlit secrets, or environment variables."""
     if override_key and override_key.strip():
         return override_key.strip()
+
+    try:
+        secrets_key = st.secrets.get("GEMINI_API_KEY", "")
+        if secrets_key:
+            return str(secrets_key).strip()
+    except Exception:
+        pass
+
     return (
         os.getenv("GEMINI_API_KEY", "").strip()
         or os.getenv("GOOGLE_API_KEY", "").strip()
