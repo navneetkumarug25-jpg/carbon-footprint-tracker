@@ -15,7 +15,7 @@ A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-se
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 # Optional: set GEMINI_API_KEY in .env or enter it in the sidebar
-streamlit run app.py
+python -m streamlit run app.py
 ```
