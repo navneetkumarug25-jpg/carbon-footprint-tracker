@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from uuid import uuid4
 
 import pandas as pd
 import plotly.express as px
@@ -10,6 +11,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ai_coach import (
+    GEMINI_MODEL,
     ask_eco_coach,
     generate_eco_coaching,
     simulate_what_if,
@@ -37,7 +39,7 @@ st.set_page_config(
     page_title="EcoPulse India | AI Carbon Tracker",
     page_icon="🌿",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 st.markdown(
@@ -85,11 +87,40 @@ st.markdown(
 # -----------------------------------------------------------------------------
 # Initialize SQLite & Auto-Seed 30 Days of Demo Data on First Run
 # -----------------------------------------------------------------------------
+if "session_id" not in st.session_state:
+    st.session_state["session_id"] = str(uuid4())
+session_id = st.session_state["session_id"]
+
 init_db()
-seed_demo_data(force=False)
+seed_demo_data(force=False, session_id=session_id)
 
 if "chat_history" not in st.session_state:
     st.session_state["chat_history"] = []
+
+
+def handle_log_submit() -> None:
+    """Save an activity for this browser session and clear its notes field."""
+    activity_date = st.session_state["activity_date"]
+    category = st.session_state["category_input"]
+    activity = st.session_state["activity_input"]
+    quantity = st.session_state["quantity_input"]
+    notes = st.session_state["notes_input"]
+    meta = get_activity_meta(category, activity)
+    co2e_kg = calculate_co2e(category, activity, quantity)
+
+    add_log(
+        log_date=activity_date,
+        category=category,
+        activity=activity,
+        quantity=quantity,
+        notes=notes,
+        session_id=session_id,
+    )
+    st.session_state["notes_input"] = ""
+    st.session_state["log_success_message"] = (
+        f"Logged {co2e_kg:.2f} kg CO₂e ({meta['factor']} kg/{meta['unit']})."
+    )
+
 
 # -----------------------------------------------------------------------------
 # Sidebar: Activity Logger and Demo Reset
@@ -100,37 +131,53 @@ with st.sidebar:
     st.divider()
 
     st.subheader("➕ Log Daily Activity")
-    log_date_val = st.date_input("Date", value=date.today(), max_value=date.today())
-    selected_cat = st.selectbox("Category", options=get_categories())
-    selected_act = st.selectbox("Activity", options=get_activities(selected_cat))
+    st.date_input(
+        "Date",
+        value=date.today(),
+        max_value=date.today(),
+        key="activity_date",
+    )
+    selected_cat = st.selectbox(
+        "Category",
+        options=get_categories(),
+        key="category_input",
+    )
+    selected_act = st.selectbox(
+        "Activity",
+        options=get_activities(selected_cat),
+        key="activity_input",
+    )
 
     meta = get_activity_meta(selected_cat, selected_act)
     qty_val = st.number_input(
         f"Quantity ({meta['unit']})",
         min_value=0.1,
         max_value=5000.0,
-        value=1.0 if meta["unit"] in ("meals", "items", "orders", "parcels", "cups", "baskets") else 5.0,
+        value=1.0 if meta["unit"] in ("meal", "item", "order", "parcel", "cup", "basket") else 5.0,
         step=0.5,
+        key="quantity_input",
     )
     est_co2 = calculate_co2e(selected_cat, selected_act, qty_val)
     st.info(f"Estimated Impact: **{est_co2:.2f} kg CO₂e** ({meta['factor']} kg/{meta['unit']})")
 
-    notes_val = st.text_input("Notes (optional)", placeholder="e.g., Office Metro commute")
-    if st.button("Log Activity", type="primary", width="stretch"):
-        add_log(
-            log_date=log_date_val,
-            category=selected_cat,
-            activity=selected_act,
-            quantity=qty_val,
-            notes=notes_val,
-        )
-        st.success(f"Logged {est_co2:.2f} kg CO₂e!")
-        st.rerun()
+    st.text_input(
+        "Notes (optional)",
+        placeholder="e.g., Office Metro commute",
+        key="notes_input",
+    )
+    st.button(
+        "Log Activity",
+        type="primary",
+        width="stretch",
+        on_click=handle_log_submit,
+    )
+    if success_message := st.session_state.pop("log_success_message", None):
+        st.success(success_message)
 
     st.divider()
     st.subheader("🔄 Demo Dataset")
     if st.button("Reset Demo Data (30 Days)", width="stretch"):
-        inserted = seed_demo_data(force=True)
+        inserted = seed_demo_data(force=True, session_id=session_id)
         st.session_state["chat_history"] = []
         st.cache_data.clear()
         st.toast(f"Reset SQLite with {inserted} realistic entries + 2 spikes.")
@@ -139,7 +186,7 @@ with st.sidebar:
 # -----------------------------------------------------------------------------
 # Load Data & Run ML Pipeline
 # -----------------------------------------------------------------------------
-logs_df = get_all_logs()
+logs_df = get_all_logs(session_id=session_id)
 today = date.today()
 
 forecast = forecast_month_end(logs_df, reference_date=today)
@@ -166,7 +213,7 @@ monthly_target = BENCHMARKS["sustainable_monthly_target_kg"]
 st.title("AI-Powered Carbon Footprint Tracker")
 st.caption(
     "India-calibrated longitudinal habit tracking • Scikit-Learn forecasting & anomaly detection • "
-    "Grounded Gemini 2.5 Flash Eco-Coach"
+    "Grounded Gemini Flash Eco-Coach"
 )
 
 kpi1, kpi2, kpi3, kpi4 = st.columns(4)
@@ -309,7 +356,7 @@ with tab1:
                 line_dash="dot",
                 line_color="#0EA5E9",
                 annotation_text="Sustainable Target (5.0 kg/day)",
-                annotation_position="bottom right",
+                annotation_position="top left",
             )
 
             max_y = float(max(daily_df["daily_co2e"].max(), valid_thresh["threshold"].max() if not valid_thresh.empty else 10.0))
@@ -448,7 +495,7 @@ with tab1:
         else:
             st.success("No abnormal emission spikes detected in the logged history.")
 
-        st.markdown("#### Category Budget Progress (30-Day vs Target)")
+        st.markdown("#### Rolling 30-Day Emissions vs 30-Day Target")
         for cat, budget in CATEGORY_MONTHLY_BUDGETS.items():
             actual = compact_summary["category_vs_budget"].get(cat, {}).get("actual_30d_kg", 0.0)
             ratio = min(actual / budget, 1.0) if budget > 0 else 0.0
@@ -457,6 +504,25 @@ with tab1:
 
     with st.expander("📋 Recent Activity Logs (Inspect / Delete Entries)"):
         if not logs_df.empty:
+            export_col1, export_col2 = st.columns(2)
+            export_col1.download_button(
+                "⬇️ Export CSV",
+                data=logs_df.to_csv(index=False).encode("utf-8"),
+                file_name="ecopulse_logs.csv",
+                mime="text/csv",
+                width="stretch",
+            )
+            export_col2.download_button(
+                "⬇️ Export JSON",
+                data=logs_df.to_json(
+                    orient="records",
+                    indent=2,
+                    date_format="iso",
+                ).encode("utf-8"),
+                file_name="ecopulse_logs.json",
+                mime="application/json",
+                width="stretch",
+            )
             recent_view = logs_df.sort_values(["log_date", "id"], ascending=[False, False]).head(25)
             st.dataframe(
                 recent_view[["id", "log_date", "category", "activity", "quantity", "unit", "co2e_kg", "notes"]],
@@ -467,9 +533,47 @@ with tab1:
             with del_col1:
                 del_id = st.number_input("Log ID to delete", min_value=1, step=1, value=int(recent_view["id"].iloc[0]))
                 if st.button("Delete Log Entry"):
-                    delete_log(int(del_id))
+                    delete_log(int(del_id), session_id=session_id)
                     st.toast(f"Deleted log #{int(del_id)}")
                     st.rerun()
+        else:
+            st.info("No activity logs to export yet.")
+
+    with st.expander("📚 Methodology & Emission Sources"):
+        st.markdown(
+            "Emission factors are tracking estimates calibrated for this project; they are not "
+            "audited measurements. Published sources below provide methodology and context, not "
+            "necessarily the exact per-activity coefficient used by the app."
+        )
+        sources_df = pd.DataFrame(
+            [
+                {
+                    "Area": "Electricity",
+                    "Source": "Central Electricity Authority (CEA), CO₂ Baseline Database for the Indian Power Sector",
+                    "Year / applicability": "Edition not pinned; app uses 0.71 kg CO₂e/kWh as a project input.",
+                    "How used": "Indian grid-factor reference; app currently uses 0.71 kg CO₂e/kWh.",
+                },
+                {
+                    "Area": "Transport",
+                    "Source": "IPCC Guidelines for National Greenhouse Gas Inventories and 2019 Refinement",
+                    "Year / applicability": "2006; 2019. Modal values in the app are project estimates.",
+                    "How used": "Combustion-accounting methodology; app modal per-km values are project estimates.",
+                },
+                {
+                    "Area": "Food",
+                    "Source": "Poore & Nemecek, Science, DOI: 10.1126/science.aaq0216",
+                    "Year / applicability": "2018. App meal-specific India values are illustrative estimates.",
+                    "How used": "Global food life-cycle context; app meal-specific India values are illustrative estimates.",
+                },
+                {
+                    "Area": "Shopping",
+                    "Source": "No single source is assigned to each app coefficient",
+                    "Year / applicability": "Not applicable; factors are project estimates.",
+                    "How used": "Embodied-goods and delivery estimates are illustrative; see factors.py descriptions.",
+                },
+            ]
+        )
+        st.dataframe(sources_df, width="stretch", hide_index=True)
 
 # =============================================================================
 # TAB 2: GEN AI ECO-COACH
@@ -478,12 +582,14 @@ with tab2:
     coaching = generate_eco_coaching(compact_summary)
     source_label = coaching.get("source", "offline-rule-engine")
 
-    st.markdown(
-        f"**Active Coach Engine:** `{source_label}` &nbsp;|&nbsp; "
-        f"*Grounded strictly on compact telemetry summary (no raw database rows sent)*"
-    )
-    if coaching.get("fallback_reason"):
-        st.caption(f"ℹ️ {coaching['fallback_reason']}")
+    if source_label == GEMINI_MODEL:
+        st.success(f"Status: Gemini Live API ({source_label})")
+    else:
+        st.warning(f"Status: Offline Rule-Engine ({source_label})")
+    st.caption("Grounded on compact telemetry summary; raw database rows are not sent.")
+    if fallback_reason := coaching.get("fallback_reason"):
+        with st.expander("Gemini status details"):
+            st.code(fallback_reason)
 
     # 1. Weekly Impact Summary
     weekly = coaching.get("weekly_impact_summary", {})
@@ -606,11 +712,11 @@ with tab2:
     st.subheader("💬 Grounded Eco-Coach Q&A")
     q_cols = st.columns(3)
     quick_q = None
-    if q_cols[0].button("Why did my emissions spike?", width="stretch"):
+    if q_cols[0].button("Spike Causes", width="stretch"):
         quick_q = "Why did my emissions spike recently and which activity caused it?"
-    if q_cols[1].button("Will I hit the 150 kg target?", width="stretch"):
+    if q_cols[1].button("150 kg Target?", width="stretch"):
         quick_q = "Will I meet India's 150 kg monthly target based on my forecast?"
-    if q_cols[2].button("Fastest way to cut 25 kg?", width="stretch"):
+    if q_cols[2].button("Cut 25 kg Fast", width="stretch"):
         quick_q = "What is the fastest way for me to save 25 kg CO2e this month?"
 
     with st.form("eco_chat_form", clear_on_submit=True):
@@ -624,7 +730,12 @@ with tab2:
     if final_q:
         reply = ask_eco_coach(final_q, compact_summary)
         st.session_state["chat_history"].append(
-            {"question": final_q, "answer": reply["answer"], "source": reply["source"]}
+            {
+                "question": final_q,
+                "answer": reply["answer"],
+                "source": reply["source"],
+                "fallback_reason": reply.get("fallback_reason", ""),
+            }
         )
 
     for item in reversed(st.session_state["chat_history"][-5:]):
@@ -633,3 +744,5 @@ with tab2:
         with st.chat_message("assistant"):
             st.write(item["answer"])
             st.caption(f"Source: `{item['source']}`")
+            if item.get("fallback_reason"):
+                st.caption(f"Gemini unavailable: {item['fallback_reason']}")

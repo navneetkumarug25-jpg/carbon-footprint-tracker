@@ -1,4 +1,4 @@
-"""Grounded Generative AI Eco-Coach using Google Gemini 2.5 Flash + deterministic offline fallback."""
+"""Grounded Gemini Eco-Coach with a deterministic offline fallback."""
 
 from __future__ import annotations
 
@@ -13,14 +13,11 @@ from factors import BENCHMARKS, EMISSION_FACTORS
 
 load_dotenv()
 
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-flash-latest"
 
 
 def _resolve_api_key(override_key: Optional[str] = None) -> str:
-    """Resolve Gemini API key from override, Streamlit secrets, or environment variables."""
-    if override_key and override_key.strip():
-        return override_key.strip()
-
+    """Resolve a key in deployment-first order, with an optional user override."""
     try:
         secrets_key = st.secrets.get("GEMINI_API_KEY", "")
         if secrets_key:
@@ -28,10 +25,22 @@ def _resolve_api_key(override_key: Optional[str] = None) -> str:
     except Exception:
         pass
 
-    return (
-        os.getenv("GEMINI_API_KEY", "").strip()
-        or os.getenv("GOOGLE_API_KEY", "").strip()
-    )
+    env_key = os.getenv("GEMINI_API_KEY", "").strip() or os.getenv("GOOGLE_API_KEY", "").strip()
+    if env_key:
+        return env_key
+
+    user_key = override_key or st.session_state.get("user_gemini_key", "")
+    return user_key.strip() if user_key else ""
+
+
+def _gemini_error_detail(exc: Exception, api_key: str) -> str:
+    """Format actionable API error detail without exposing the configured key."""
+    code = getattr(exc, "code", None)
+    message = getattr(exc, "message", None) or str(exc)
+    if api_key:
+        message = message.replace(api_key, "[redacted]")
+    prefix = f"{type(exc).__name__} {code}" if code is not None else type(exc).__name__
+    return f"{prefix}: {message}"
 
 
 def _offline_coaching_plan(summary: Dict[str, Any]) -> Dict[str, Any]:
@@ -179,7 +188,7 @@ def _offline_coaching_plan(summary: Dict[str, Any]) -> Dict[str, Any]:
 
 @st.cache_data(ttl=1800, show_spinner=False)
 def _cached_gemini_coach(summary_json: str, api_key: str) -> Dict[str, Any]:
-    """Cached Gemini 2.5 Flash structured JSON recommendation call."""
+    """Cached Gemini Flash structured JSON recommendation call."""
     summary = json.loads(summary_json)
 
     from google import genai
@@ -246,17 +255,24 @@ def generate_eco_coaching(
     summary: Dict[str, Any],
     api_key_override: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Generate structured coaching via Gemini 2.5 Flash, with automatic offline fallback."""
+    """Generate structured coaching via Gemini Flash, with automatic offline fallback."""
     api_key = _resolve_api_key(api_key_override)
     if not api_key:
-        return _offline_coaching_plan(summary)
+        fallback = _offline_coaching_plan(summary)
+        fallback["fallback_reason"] = (
+            "No Gemini API key is configured in Streamlit secrets or environment variables."
+        )
+        return fallback
 
     summary_json = json.dumps(summary, sort_keys=True)
     try:
         return _cached_gemini_coach(summary_json, api_key)
     except Exception as exc:
         fallback = _offline_coaching_plan(summary)
-        fallback["fallback_reason"] = f"Gemini API unavailable ({type(exc).__name__}); using deterministic fallback."
+        fallback["fallback_reason"] = (
+            f"Gemini API unavailable ({_gemini_error_detail(exc, api_key)}); "
+            "using deterministic fallback."
+        )
         return fallback
 
 
@@ -312,6 +328,7 @@ def ask_eco_coach(
         return {"answer": "Please enter a question about your emissions, spikes, or reduction plan.", "source": "system"}
 
     api_key = _resolve_api_key(api_key_override)
+    fallback_reason = ""
     if api_key:
         try:
             from google import genai
@@ -332,8 +349,12 @@ def ask_eco_coach(
                 config=types.GenerateContentConfig(temperature=0.3),
             )
             return {"answer": resp.text.strip(), "source": GEMINI_MODEL}
-        except Exception:
-            pass
+        except Exception as exc:
+            fallback_reason = _gemini_error_detail(exc, api_key)
+    else:
+        fallback_reason = (
+            "No Gemini API key is configured in Streamlit secrets or environment variables."
+        )
 
     # Grounded offline Q&A fallback
     q_low = q.lower()
@@ -383,4 +404,8 @@ def ask_eco_coach(
             f"and {len(anomalies)} anomaly spike(s) were detected. Try asking about your *spikes*, *month-end forecast*, or *how to hit 150 kg*."
         )
 
-    return {"answer": ans, "source": "offline-rule-engine"}
+    return {
+        "answer": ans,
+        "source": "offline-rule-engine",
+        "fallback_reason": fallback_reason,
+    }

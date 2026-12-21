@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import date, timedelta
-from typing import Optional
+from typing import Iterator, Optional
 
 import numpy as np
 import pandas as pd
@@ -15,11 +16,16 @@ from factors import calculate_co2e, get_activity_meta
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "carbon_tracker.db")
 
 
-def get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:
-    """Return a SQLite connection with foreign keys and row factory enabled."""
+@contextmanager
+def get_connection(db_path: str = DB_PATH) -> Iterator[sqlite3.Connection]:
+    """Provide a SQLite connection that is always closed after use."""
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db(db_path: str = DB_PATH) -> None:
@@ -29,6 +35,7 @@ def init_db(db_path: str = DB_PATH) -> None:
             """
             CREATE TABLE IF NOT EXISTS activity_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL DEFAULT 'legacy',
                 log_date TEXT NOT NULL,
                 category TEXT NOT NULL,
                 activity TEXT NOT NULL,
@@ -40,8 +47,18 @@ def init_db(db_path: str = DB_PATH) -> None:
             )
             """
         )
+        columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(activity_logs)")
+        }
+        if "session_id" not in columns:
+            conn.execute(
+                "ALTER TABLE activity_logs ADD COLUMN session_id TEXT NOT NULL DEFAULT 'legacy'"
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_logs_date ON activity_logs(log_date)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_logs_session_date ON activity_logs(session_id, log_date)"
         )
         conn.commit()
 
@@ -53,8 +70,12 @@ def add_log(
     quantity: float,
     notes: str = "",
     db_path: str = DB_PATH,
+    session_id: str = "default",
 ) -> int:
     """Insert a new activity log, automatically computing unit and kg CO2e."""
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
+    init_db(db_path)
     meta = get_activity_meta(category, activity)
     co2e_kg = calculate_co2e(category, activity, quantity)
     date_str = log_date.isoformat() if isinstance(log_date, date) else str(log_date)
@@ -62,26 +83,39 @@ def add_log(
     with get_connection(db_path) as conn:
         cursor = conn.execute(
             """
-            INSERT INTO activity_logs (log_date, category, activity, quantity, unit, co2e_kg, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO activity_logs (session_id, log_date, category, activity, quantity, unit, co2e_kg, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (date_str, category, activity, float(quantity), meta["unit"], co2e_kg, notes.strip()),
+            (
+                session_id,
+                date_str,
+                category,
+                activity,
+                float(quantity),
+                meta["unit"],
+                co2e_kg,
+                notes.strip(),
+            ),
         )
         conn.commit()
         return int(cursor.lastrowid)
 
 
-def get_all_logs(db_path: str = DB_PATH) -> pd.DataFrame:
-    """Fetch all logs ordered chronologically as a clean DataFrame."""
+def get_all_logs(db_path: str = DB_PATH, session_id: str = "default") -> pd.DataFrame:
+    """Fetch logs for one session, ordered chronologically."""
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
     init_db(db_path)
     with get_connection(db_path) as conn:
         df = pd.read_sql_query(
             """
             SELECT id, log_date, category, activity, quantity, unit, co2e_kg, notes, created_at
             FROM activity_logs
+            WHERE session_id = ?
             ORDER BY log_date ASC, id ASC
             """,
             conn,
+            params=(session_id,),
         )
     if not df.empty:
         df["log_date"] = pd.to_datetime(df["log_date"]).dt.date
@@ -90,26 +124,38 @@ def get_all_logs(db_path: str = DB_PATH) -> pd.DataFrame:
     return df
 
 
-def delete_log(log_id: int, db_path: str = DB_PATH) -> None:
-    """Delete a single log row by primary key."""
+def delete_log(log_id: int, db_path: str = DB_PATH, session_id: str = "default") -> None:
+    """Delete one log row belonging to a session."""
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
     with get_connection(db_path) as conn:
-        conn.execute("DELETE FROM activity_logs WHERE id = ?", (int(log_id),))
+        conn.execute(
+            "DELETE FROM activity_logs WHERE id = ? AND session_id = ?",
+            (int(log_id), session_id),
+        )
         conn.commit()
 
 
-def clear_all_logs(db_path: str = DB_PATH) -> None:
-    """Remove all rows from activity_logs."""
+def clear_all_logs(db_path: str = DB_PATH, session_id: str = "default") -> None:
+    """Remove all activity rows belonging to one session."""
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
     init_db(db_path)
     with get_connection(db_path) as conn:
-        conn.execute("DELETE FROM activity_logs")
+        conn.execute("DELETE FROM activity_logs WHERE session_id = ?", (session_id,))
         conn.commit()
 
 
-def count_logs(db_path: str = DB_PATH) -> int:
-    """Return total number of stored activity rows."""
+def count_logs(db_path: str = DB_PATH, session_id: str = "default") -> int:
+    """Count activity rows belonging to one session."""
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
     init_db(db_path)
     with get_connection(db_path) as conn:
-        row = conn.execute("SELECT COUNT(*) AS cnt FROM activity_logs").fetchone()
+        row = conn.execute(
+            "SELECT COUNT(*) AS cnt FROM activity_logs WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
         return int(row["cnt"]) if row else 0
 
 
@@ -117,6 +163,7 @@ def seed_demo_data(
     force: bool = False,
     end_date: Optional[date] = None,
     db_path: str = DB_PATH,
+    session_id: str = "default",
 ) -> int:
     """Seed 30 days of realistic Indian urban daily habits + 2 abnormal spikes.
 
@@ -124,16 +171,19 @@ def seed_demo_data(
         force: If True, clears existing logs and re-seeds fresh demo data.
         end_date: Final date of the 30-day series (defaults to today).
         db_path: SQLite database path.
+        session_id: Session that owns the seeded data.
 
     Returns:
         Number of rows inserted (0 if database already had data and force=False).
     """
     init_db(db_path)
-    if not force and count_logs(db_path) > 0:
+    if not session_id:
+        raise ValueError("Session ID must not be empty.")
+    if not force and count_logs(db_path, session_id) > 0:
         return 0
 
     if force:
-        clear_all_logs(db_path)
+        clear_all_logs(db_path, session_id)
 
     rng = np.random.default_rng(seed=42)
     final_day = end_date or date.today()
@@ -230,10 +280,10 @@ def seed_demo_data(
     with get_connection(db_path) as conn:
         conn.executemany(
             """
-            INSERT INTO activity_logs (log_date, category, activity, quantity, unit, co2e_kg, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO activity_logs (session_id, log_date, category, activity, quantity, unit, co2e_kg, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            rows_to_insert,
+            [(session_id, *row) for row in rows_to_insert],
         )
         conn.commit()
 

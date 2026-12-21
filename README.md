@@ -1,15 +1,15 @@
 # EcoPulse India — AI-Powered Carbon Footprint Tracker
 
-A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-series forecasting**, **rolling anomaly spike detection**, and a **grounded Generative AI Eco-Coach** (`gemini-2.5-flash` + deterministic offline fallback), calibrated for India.
+A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-series forecasting**, **rolling anomaly spike detection**, and a **grounded Generative AI Eco-Coach** (`gemini-flash-latest` + deterministic offline fallback), calibrated for India.
 
 ## Key Features
 - **India-Calibrated Emission Factors (`factors.py`)**: Uses India's CEA grid emission factor (`0.71 kg CO₂e/kWh`), Indian transit modes (Metro, Auto Rickshaw CNG, Two-Wheeler, Cars, Domestic Flights), Indian diet baselines, and a `150 kg CO₂e/month` sustainable target.
-- **SQLite Persistence & Demo Seeder (`database.py`)**: Auto-creates `carbon_tracker.db` and seeds 30 days of realistic time-series logs including 2 abnormal emission spikes on first run.
+- **Session-Isolated SQLite & Demo Seeder (`database.py`)**: Auto-creates `carbon_tracker.db`, assigns logs to a browser session, and seeds that session with 30 days of demo logs including 2 intentional spikes.
 - **Longitudinal ML Engine (`ml_engine.py`)**:
   - `forecast_month_end()`: Fits `LinearRegression` on daily cumulative emissions to project month-end totals with $R^2$ and MAE metrics.
   - `detect_emission_spikes()`: Flags spike days exceeding the causal 7-day rolling $\mu + 1.5\sigma$ threshold and pinpoints the root-cause activity.
-- **Grounded Gen AI Eco-Coach (`ai_coach.py`)**: Sends only a compact JSON telemetry summary (never raw DB rows) to `gemini-2.5-flash` (cached with `@st.cache_data`) with a deterministic rule-based offline fallback, an interactive **What-If Scenario Simulator**, and grounded Q&A.
-- **Interactive Dashboard (`app.py`)**: Streamlit + Plotly dashboard with `ML Analytics` and `Gen AI Eco-Coach` tabs.
+- **Grounded Gen AI Eco-Coach (`ai_coach.py`)**: Sends only a compact JSON telemetry summary (never raw DB rows) to `gemini-flash-latest` (cached with `@st.cache_data`) with a deterministic rule-based offline fallback, an interactive **What-If Scenario Simulator**, and grounded Q&A. The UI reports Live API only after a successful Gemini response; failures show a diagnostic reason without exposing the key.
+- **Interactive Dashboard (`app.py`)**: Streamlit + Plotly dashboard with `ML Analytics` and `Gen AI Eco-Coach` tabs, plus CSV and JSON log downloads.
 
 ## Quick Start (Local)
 ```powershell
@@ -26,7 +26,9 @@ For Streamlit Community Cloud, open **Manage app → Settings → Secrets** and 
 GEMINI_API_KEY="replace_with_your_new_api_key"
 ```
 
-Do not commit a real API key. The app reads the key from the local `.env` file during development or from Streamlit Community Cloud Secrets when deployed. The API-key field is intentionally not exposed in the app interface.
+Do not commit a real API key. The app reads keys in this order: Streamlit Secrets, `GEMINI_API_KEY`/`GOOGLE_API_KEY` environment variables (including local `.env`), then an optional key supplied by an embedding/integration. The API-key field is intentionally not exposed in the app interface.
+
+Logs and demo resets are scoped to a browser session. Streamlit Community Cloud's local filesystem is not a durable database service; for durable multi-user history across app restarts, configure a managed database before relying on it for production data.
 
 ## Architecture & Math
 
@@ -39,7 +41,7 @@ E_{\text{day}}(t) = \sum_{i \in \text{Activities}(t)} Q_i \times EF_i
 \quad (\text{kg CO}_2\text{e})
 $$
 
-The electricity grid factor is **0.71 kg CO₂e/kWh**, based on the Central Electricity Authority (CEA) India weighted grid average. Transport, food, and shopping use India-specific modal averages aligned with IPCC, India GHG Platform, and MoEFCC references. The app uses a **150 kg CO₂e/month** personal benchmark (about 1.8 t/year).
+The electricity grid factor is **0.71 kg CO₂e/kWh**, based on the Central Electricity Authority (CEA) India weighted grid average. Transport, food, and shopping factors are project estimates informed by published methodology; see the in-app methodology table for references and applicability. The app uses a **150 kg CO₂e/month** personal benchmark (about 1.8 t/year).
 
 ### Month-end forecast
 
@@ -80,7 +82,7 @@ When a spike is detected, the app attributes it to the highest-emitting logged a
 | Regional calibration | Often generic regional averages | India CEA grid factor, Indian transport and diet factors |
 | Predictive capability | Retrospective snapshot | Month-end linear trajectory with $R^2$ and MAE |
 | Anomaly attribution | Usually hidden in averages | Causal rolling 7-day threshold and top-activity attribution |
-| Recommendations | Generic tips | Gemini 2.5 Flash recommendations with deterministic offline fallback |
+| Recommendations | Generic tips | Gemini Flash recommendations with deterministic offline fallback |
 | Scenario planning | Re-enter a full questionnaire | Interactive What-If sliders against the 150 kg/month benchmark |
 
 ### India emission-factor reference

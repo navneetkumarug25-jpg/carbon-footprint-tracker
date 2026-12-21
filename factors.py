@@ -31,13 +31,13 @@ EMISSION_FACTORS: Dict[str, Dict[str, ActivityFactor]] = {
             "low_carbon_alt": "Shift AC to 26°C / BLDC fan or rooftop solar",
         },
         "Home Air Conditioner (1.5T)": {
-            "unit": "hours",
+            "unit": "hour",
             "factor": 1.14,  # ~1.6 kWh/hr * 0.71 kg/kWh
             "description": "Typical 1.5-ton inverter/non-inverter split AC (~1.6 kWh/hr)",
             "low_carbon_alt": "Set thermostat to 26°C + ceiling fan (cuts load ~25%)",
         },
         "Diesel Generator Backup": {
-            "unit": "hours",
+            "unit": "hour",
             "factor": 2.15,
             "description": "Residential DG backup allocation (~0.8 L diesel/hr eq.)",
             "low_carbon_alt": "Use inverter + lithium battery backup instead of DG",
@@ -101,43 +101,43 @@ EMISSION_FACTORS: Dict[str, Dict[str, ActivityFactor]] = {
     },
     "Food": {
         "Vegetarian Thali / Meal": {
-            "unit": "meals",
+            "unit": "meal",
             "factor": 0.85,
             "description": "Dal, roti/rice, seasonal sabzi, curd",
             "low_carbon_alt": "Local millet/lentil-based plant meal",
         },
         "Vegan Plant-Based Meal": {
-            "unit": "meals",
+            "unit": "meal",
             "factor": 0.52,
             "description": "Zero-dairy Indian plant-forward meal",
             "low_carbon_alt": "Already optimal low-carbon diet choice",
         },
         "Eggetarian Meal": {
-            "unit": "meals",
+            "unit": "meal",
             "factor": 1.18,
             "description": "Vegetarian base + eggs",
             "low_carbon_alt": "Swap 2 meals/week to dal/chana plant protein",
         },
         "Chicken / Fish Meal": {
-            "unit": "meals",
+            "unit": "meal",
             "factor": 1.95,
             "description": "Poultry or local fish curry with rice/roti",
             "low_carbon_alt": "Replace with soya/paneer-free dal or veg thali",
         },
         "Mutton / Red Meat Meal": {
-            "unit": "meals",
+            "unit": "meal",
             "factor": 6.40,
             "description": "High-methane ruminant meat meal (mutton/lamb)",
             "low_carbon_alt": "Swap to chicken or plant protein (saves ~4.5-5.5 kg/meal)",
         },
         "Milk / Dairy Beverage": {
-            "unit": "cups",
+            "unit": "cup",
             "factor": 0.36,
             "description": "250 ml dairy milk, chai, or filter coffee",
             "low_carbon_alt": "Black coffee/chai or oat/soy milk",
         },
         "Restaurant Food Delivery": {
-            "unit": "orders",
+            "unit": "order",
             "factor": 1.35,
             "description": "Single-use packaging + last-mile two-wheeler delivery overhead",
             "low_carbon_alt": "Home-cooked batch meals or dine-in pickup",
@@ -145,31 +145,31 @@ EMISSION_FACTORS: Dict[str, Dict[str, ActivityFactor]] = {
     },
     "Shopping": {
         "Fast Fashion Apparel": {
-            "unit": "items",
+            "unit": "item",
             "factor": 12.50,
             "description": "New cotton/polyester shirt, jeans, or dress lifecycle",
             "low_carbon_alt": "Thrift, swap, or extend wear cycle to >30 uses",
         },
         "Online E-Commerce Parcel": {
-            "unit": "parcels",
+            "unit": "parcel",
             "factor": 1.80,
             "description": "Corrugated/plastic packaging + express hub logistics",
             "low_carbon_alt": "Consolidate orders into weekly delivery or buy locally",
         },
         "Electronics / Gadget Accessory": {
-            "unit": "items",
+            "unit": "item",
             "factor": 18.00,
             "description": "Small consumer electronics / charger / earbuds embodied CO2e",
             "low_carbon_alt": "Repair existing device or buy refurbished",
         },
         "Groceries & Household Essentials": {
-            "unit": "baskets",
+            "unit": "basket",
             "factor": 2.40,
             "description": "Weekly packaged FMCG & household consumables basket",
             "low_carbon_alt": "Refillable/bulk local kirana staples without plastic",
         },
         "Secondhand / Repaired Item": {
-            "unit": "items",
+            "unit": "item",
             "factor": 1.10,
             "description": "Refurbished or pre-owned item (90%+ embodied savings)",
             "low_carbon_alt": "Already a circular-economy best practice",
