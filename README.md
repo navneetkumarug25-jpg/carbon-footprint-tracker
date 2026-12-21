@@ -1,4 +1,4 @@
-# EcoPulse India — AI-Powered Individual Carbon Footprint Tracker
+# EcoPulse India — AI-Powered Carbon Footprint Tracker
 
 A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-series forecasting**, **rolling anomaly spike detection**, and a **grounded Generative AI Eco-Coach** (`gemini-2.5-flash` + deterministic offline fallback), calibrated for India.
 

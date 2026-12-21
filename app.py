@@ -1,4 +1,4 @@
-"""Streamlit MVP Dashboard: AI-Powered Individual Carbon Footprint Tracker (India)."""
+"""Streamlit MVP Dashboard: AI-Powered Carbon Footprint Tracker (India)."""
 
 from __future__ import annotations
 
@@ -184,7 +184,7 @@ monthly_target = BENCHMARKS["sustainable_monthly_target_kg"]
 # -----------------------------------------------------------------------------
 # Header & Top KPI Row
 # -----------------------------------------------------------------------------
-st.title("AI-Powered Individual Carbon Footprint Tracker")
+st.title("AI-Powered Carbon Footprint Tracker")
 st.caption(
     "India-calibrated longitudinal habit tracking • Scikit-Learn forecasting & anomaly detection • "
     "Grounded Gemini 2.5 Flash Eco-Coach"
