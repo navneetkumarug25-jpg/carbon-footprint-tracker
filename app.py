@@ -10,7 +10,6 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from ai_coach import (
-    _resolve_api_key,
     ask_eco_coach,
     generate_eco_coaching,
     simulate_what_if,
@@ -89,13 +88,11 @@ st.markdown(
 init_db()
 seed_demo_data(force=False)
 
-if "gemini_api_key_input" not in st.session_state:
-    st.session_state["gemini_api_key_input"] = ""
 if "chat_history" not in st.session_state:
     st.session_state["chat_history"] = []
 
 # -----------------------------------------------------------------------------
-# Sidebar: Activity Logger, Demo Reset, and Gemini Config
+# Sidebar: Activity Logger and Demo Reset
 # -----------------------------------------------------------------------------
 with st.sidebar:
     st.markdown("## 🌿 EcoPulse India")
@@ -129,22 +126,6 @@ with st.sidebar:
         )
         st.success(f"Logged {est_co2:.2f} kg CO₂e!")
         st.rerun()
-
-    st.divider()
-    st.subheader("🤖 Gen AI Engine")
-    api_key_input = st.text_input(
-        "Gemini API Key (optional)",
-        type="password",
-        value=st.session_state["gemini_api_key_input"],
-        help="Uses GEMINI_API_KEY from .env if set, otherwise runs the free deterministic offline Eco-Coach.",
-    )
-    st.session_state["gemini_api_key_input"] = api_key_input
-
-    active_key = _resolve_api_key(api_key_input)
-    if active_key:
-        st.success("Mode: Gemini 2.5 Flash (Live API)")
-    else:
-        st.warning("Mode: Offline Rule-Based Eco-Coach (No API Key)")
 
     st.divider()
     st.subheader("🔄 Demo Dataset")
@@ -477,7 +458,7 @@ with tab1:
 # TAB 2: GEN AI ECO-COACH
 # =============================================================================
 with tab2:
-    coaching = generate_eco_coaching(compact_summary, api_key_override=api_key_input)
+    coaching = generate_eco_coaching(compact_summary)
     source_label = coaching.get("source", "offline-rule-engine")
 
     st.markdown(
@@ -624,7 +605,7 @@ with tab2:
 
     final_q = quick_q or (user_q if submitted_q else None)
     if final_q:
-        reply = ask_eco_coach(final_q, compact_summary, api_key_override=api_key_input)
+        reply = ask_eco_coach(final_q, compact_summary)
         st.session_state["chat_history"].append(
             {"question": final_q, "answer": reply["answer"], "source": reply["source"]}
         )

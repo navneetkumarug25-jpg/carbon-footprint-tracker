@@ -16,7 +16,7 @@ A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-se
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-# Optional: set GEMINI_API_KEY in .env or enter it in the sidebar
+# Optional: set GEMINI_API_KEY in .env
 python -m streamlit run app.py
 ```
 
@@ -26,7 +26,7 @@ For Streamlit Community Cloud, open **Manage app → Settings → Secrets** and 
 GEMINI_API_KEY="replace_with_your_new_api_key"
 ```
 
-Do not commit a real API key. The app uses the local `.env` file during local development and the Streamlit secret in deployment.
+Do not commit a real API key. The app reads the key from the local `.env` file during development or from Streamlit Community Cloud Secrets when deployed. The API-key field is intentionally not exposed in the app interface.
 
 ## Architecture & Math
 
