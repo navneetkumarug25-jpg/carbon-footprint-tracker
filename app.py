@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import date
 
 import pandas as pd
@@ -21,7 +20,6 @@ from factors import (
     BENCHMARKS,
     CATEGORY_COLORS,
     CATEGORY_MONTHLY_BUDGETS,
-    EMISSION_FACTORS,
     calculate_co2e,
     get_activities,
     get_activity_meta,
@@ -248,13 +246,7 @@ st.markdown("---")
 # -----------------------------------------------------------------------------
 # Main Navigation Tabs
 # -----------------------------------------------------------------------------
-tab1, tab2, tab3 = st.tabs(
-    [
-        "📊 ML Analytics",
-        "🤖 Gen AI Eco-Coach",
-        "📐 Capstone Architecture & Math",
-    ]
-)
+tab1, tab2 = st.tabs(["📊 ML Analytics", "🤖 Gen AI Eco-Coach"])
 
 # =============================================================================
 # TAB 1: ML ANALYTICS
@@ -643,99 +635,3 @@ with tab2:
         with st.chat_message("assistant"):
             st.write(item["answer"])
             st.caption(f"Source: `{item['source']}`")
-
-# =============================================================================
-# TAB 3: CAPSTONE ARCHITECTURE & MATH
-# =============================================================================
-with tab3:
-    st.subheader("1. Mathematical Formulation & India Calibration")
-
-    st.markdown(
-        """
-        **Activity-Level Emission Accounting (IPCC Tier-1 / India CEA Baseline):**
-        """
-    )
-    st.latex(r"E_{\text{day}}(t) = \sum_{i \in \text{Activities}(t)} Q_i \times EF_i \quad (\text{kg CO}_2\text{e})")
-
-    st.markdown(
-        """
-        **Time-Series Month-End Forecasting (`sklearn.linear_model.LinearRegression`):**
-        We fit Ordinary Least Squares regression on daily cumulative emissions $C(d) = \\sum_{t=1}^{d} E_{\\text{day}}(t)$
-        over elapsed calendar days $d \\in [1, D_{\\text{elapsed}}]$ and extrapolate to $D_{\\text{month}}$:
-        """
-    )
-    st.latex(r"\hat{C}(d) = \beta_1 d + \beta_0, \qquad \hat{E}_{\text{month}} = \hat{C}(D_{\text{month}})")
-
-    st.markdown(
-        """
-        **Causal Rolling 7-Day Anomaly Spike Detection:**
-        For each day $t$, we compute the trailing 7-day baseline mean $\\mu_t$ and standard deviation $\\sigma_t$
-        (shifted by 1 day so an extreme spike does not mask itself):
-        """
-    )
-    st.latex(
-        r"\text{Threshold}_t = \mu_t + 1.5\,\max(\sigma_t, 0.35), \qquad "
-        r"\text{Spike}(t) = \mathbb{I}\!\left(E_{\text{day}}(t) > \text{Threshold}_t \;\land\; E_{\text{day}}(t) > 5.0\right)"
-    )
-
-    st.subheader("2. Live Model Evaluation Metrics")
-    m_c1, m_c2, m_c3, m_c4 = st.columns(4)
-    m_c1.metric("Linear Regression R²", f"{forecast['r2_score']:.4f}")
-    m_c2.metric("Regression MAE", f"{forecast['mae_kg']:.2f} kg")
-    m_c3.metric("Fitted Daily Slope (β₁)", f"{forecast['daily_rate_kg']:.2f} kg/day")
-    m_c4.metric("Anomaly Multiplier", f"μ + {spike_report['sigma_multiplier']}σ (7d)")
-
-    st.subheader("3. Why Longitudinal ML + Gen AI Beats Static Carbon Calculators")
-    comparison_df = pd.DataFrame(
-        [
-            {
-                "Dimension": "Data Granularity",
-                "Static Carbon Calculator": "One-time annual survey estimates",
-                "EcoPulse Longitudinal ML + Gen AI": "Daily/weekly SQLite habit logs with timestamps",
-            },
-            {
-                "Dimension": "Regional Calibration",
-                "Static Carbon Calculator": "Generic US/EU emission averages",
-                "EcoPulse Longitudinal ML + Gen AI": "India CEA grid (0.71 kg/kWh), Indian transit & diet",
-            },
-            {
-                "Dimension": "Predictive Capability",
-                "Static Carbon Calculator": "Retrospective snapshot only",
-                "EcoPulse Longitudinal ML + Gen AI": "OLS LinearRegression month-end trajectory + R²/MAE",
-            },
-            {
-                "Dimension": "Anomaly Attribution",
-                "Static Carbon Calculator": "None (hidden in yearly averages)",
-                "EcoPulse Longitudinal ML + Gen AI": "Rolling 7-day μ + 1.5σ spike flags + root-cause activity",
-            },
-            {
-                "Dimension": "Recommendations",
-                "Static Carbon Calculator": "Generic static tips ('turn off lights')",
-                "EcoPulse Longitudinal ML + Gen AI": "Grounded Gemini 2.5 Flash swaps + offline fallback",
-            },
-            {
-                "Dimension": "Scenario Planning",
-                "Static Carbon Calculator": "Manual re-entry of full questionnaire",
-                "EcoPulse Longitudinal ML + Gen AI": "Real-time What-If sliders against 150 kg/month target",
-            },
-        ]
-    )
-    st.table(comparison_df)
-
-    st.subheader("4. India Emission Factor Reference Table")
-    ef_rows = []
-    for cat, acts in EMISSION_FACTORS.items():
-        for act_name, info in acts.items():
-            ef_rows.append(
-                {
-                    "Category": cat,
-                    "Activity": act_name,
-                    "Factor (kg CO₂e / unit)": info["factor"],
-                    "Unit": info["unit"],
-                    "Low-Carbon Alternative": info["low_carbon_alt"],
-                }
-            )
-    st.dataframe(pd.DataFrame(ef_rows), width="stretch", hide_index=True)
-
-    with st.expander("🔍 Inspect Compact JSON Telemetry Sent to Gen AI (Privacy & Token Grounding)"):
-        st.json(compact_summary)
