@@ -314,12 +314,22 @@ with tab1:
 
             max_y = float(max(daily_df["daily_co2e"].max(), valid_thresh["threshold"].max() if not valid_thresh.empty else 10.0))
             fig_daily.update_layout(
-                height=420,
-                margin=dict(l=10, r=15, t=35, b=65),
-                legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="left", x=0),
-                xaxis_title="Date",
-                yaxis_title="kg CO₂e / day",
-                yaxis=dict(range=[0, max_y * 1.22]),
+                height=460,
+                margin=dict(l=65, r=25, t=65, b=70),
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=1.04,
+                    xanchor="left",
+                    x=0,
+                    font=dict(size=10),
+                ),
+                xaxis=dict(title=dict(text="Date", standoff=14), automargin=True),
+                yaxis=dict(
+                    title=dict(text="kg CO₂e / day", standoff=14),
+                    range=[0, max_y * 1.22],
+                    automargin=True,
+                ),
                 hovermode="x unified",
             )
             st.plotly_chart(fig_daily, width="stretch")
@@ -391,11 +401,18 @@ with tab1:
                 annotation_position="top left",
             )
             fig_fc.update_layout(
-                height=350,
-                margin=dict(l=10, r=15, t=30, b=60),
-                legend=dict(orientation="h", yanchor="top", y=-0.22, xanchor="left", x=0),
-                xaxis_title="Month Calendar Date",
-                yaxis_title="Cumulative kg CO₂e",
+                height=400,
+                margin=dict(l=70, r=25, t=65, b=75),
+                legend=dict(
+                    orientation="h",
+                    yanchor="bottom",
+                    y=1.04,
+                    xanchor="left",
+                    x=0,
+                    font=dict(size=10),
+                ),
+                xaxis=dict(title=dict(text="Month Calendar Date", standoff=14), automargin=True),
+                yaxis=dict(title=dict(text="Cumulative kg CO₂e", standoff=14), automargin=True),
             )
             st.plotly_chart(fig_fc, width="stretch")
         else:
