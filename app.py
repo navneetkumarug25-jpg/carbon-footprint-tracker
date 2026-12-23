@@ -17,6 +17,7 @@ from ai_coach import (
     simulate_what_if,
 )
 from database import add_log, delete_log, get_all_logs, init_db, seed_demo_data
+from export_utils import filter_logs_by_date_range
 from factors import (
     BENCHMARKS,
     CATEGORY_COLORS,
@@ -504,25 +505,47 @@ with tab1:
 
     with st.expander("📋 Recent Activity Logs (Inspect / Delete Entries)"):
         if not logs_df.empty:
-            export_col1, export_col2 = st.columns(2)
-            export_col1.download_button(
-                "⬇️ Export CSV",
-                data=logs_df.to_csv(index=False).encode("utf-8"),
-                file_name="ecopulse_logs.csv",
-                mime="text/csv",
-                width="stretch",
+            date_range = st.date_input(
+                "Export date range",
+                value=(logs_df["log_date"].min(), logs_df["log_date"].max()),
+                key="export_date_range",
             )
-            export_col2.download_button(
-                "⬇️ Export JSON",
-                data=logs_df.to_json(
-                    orient="records",
-                    indent=2,
-                    date_format="iso",
-                ).encode("utf-8"),
-                file_name="ecopulse_logs.json",
-                mime="application/json",
-                width="stretch",
-            )
+            if isinstance(date_range, tuple):
+                start_date = date_range[0] if len(date_range) >= 1 else None
+                end_date = date_range[1] if len(date_range) >= 2 else None
+            else:
+                start_date = end_date = date_range
+
+            if start_date is None or end_date is None:
+                st.info("Select both a start and end date to export activity logs.")
+            else:
+                export_logs = filter_logs_by_date_range(
+                    logs_df,
+                    start_date,
+                    end_date,
+                )
+                if export_logs.empty:
+                    st.info("No activity logs fall within the selected date range.")
+                else:
+                    export_col1, export_col2 = st.columns(2)
+                    export_col1.download_button(
+                        "⬇️ Export CSV",
+                        data=export_logs.to_csv(index=False).encode("utf-8"),
+                        file_name="ecopulse_logs.csv",
+                        mime="text/csv",
+                        width="stretch",
+                    )
+                    export_col2.download_button(
+                        "⬇️ Export JSON",
+                        data=export_logs.to_json(
+                            orient="records",
+                            indent=2,
+                            date_format="iso",
+                        ).encode("utf-8"),
+                        file_name="ecopulse_logs.json",
+                        mime="application/json",
+                        width="stretch",
+                    )
             recent_view = logs_df.sort_values(["log_date", "id"], ascending=[False, False]).head(25)
             st.dataframe(
                 recent_view[["id", "log_date", "category", "activity", "quantity", "unit", "co2e_kg", "notes"]],

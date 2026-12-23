@@ -9,7 +9,7 @@ A longitudinal daily/weekly carbon footprint tracker with **Scikit-Learn time-se
   - `forecast_month_end()`: Fits `LinearRegression` on daily cumulative emissions to project month-end totals with $R^2$ and MAE metrics.
   - `detect_emission_spikes()`: Flags spike days exceeding the causal 7-day rolling $\mu + 1.5\sigma$ threshold and pinpoints the root-cause activity.
 - **Grounded Gen AI Eco-Coach (`ai_coach.py`)**: Sends only a compact JSON telemetry summary (never raw DB rows) to `gemini-flash-latest` (cached with `@st.cache_data`) with a deterministic rule-based offline fallback, an interactive **What-If Scenario Simulator**, and grounded Q&A. The UI reports Live API only after a successful Gemini response; failures show a diagnostic reason without exposing the key.
-- **Interactive Dashboard (`app.py`)**: Streamlit + Plotly dashboard with `ML Analytics` and `Gen AI Eco-Coach` tabs, plus CSV and JSON log downloads.
+- **Interactive Dashboard (`app.py`)**: Streamlit + Plotly dashboard with `ML Analytics` and `Gen AI Eco-Coach` tabs, plus date-range-filtered CSV and JSON log downloads.
 
 ## Quick Start (Local)
 ```powershell
